@@ -6739,7 +6739,7 @@ async function boot({forceFresh=false}={}){
 // Only the SHA-256 hash of the (salted) passcode is stored here — the passcode
 // itself never appears in the source. Note: this is access gating for a static
 // site, not strong security (the public Google Sheets remain reachable directly).
-const PASS_HASH='362f70236dd8583d04bea7db6eae7c0ea961d346251a372497462f736e08c756';
+const PASS_HASH='6e11433f1362fc53ec225f2b0d4520195f060637e0b53b288fb7abfbd7428360';
 const PASS_SALT='wjcf-t1d::';
 async function sha256(s){
   const buf=await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
