@@ -1190,6 +1190,33 @@ html.pdf-exporting .tc *,html.pdf-exporting .tc *::before,html.pdf-exporting .tc
 <div class="tc" id="tab-2">
 <div class="tc-wrap">
 
+<div class="sl">Master trainers — National ToT</div>
+<div class="g4">
+  <div class="card cab">
+    <div class="ct">Master trainers oriented</div>
+    <div class="cs">On the capacity-building modules · National ToTs</div>
+    <div class="kv b" id="tot-total">—</div>
+    <div class="kn" id="tot-total-n">Loading…</div>
+  </div>
+  <div class="card">
+    <div class="ct">ToT batches held</div>
+    <div class="cs">National ToT batches</div>
+    <div class="kv b" id="tot-batches">—</div>
+  </div>
+  <div class="card cs2">
+    <div class="ct">Master trainers by cadre</div>
+    <div class="cs">Master trainers oriented · State filter applies; other filters do not</div>
+    <div style="margin-top:8px" id="tot-cadres"></div>
+  </div>
+</div>
+<div style="margin-bottom:7px">
+  <div class="card" style="max-width:50%">
+    <div class="ct">Master trainers by state</div>
+    <div class="cs">Master trainers oriented, by state</div>
+    <div style="margin-top:8px" id="tot-states"></div>
+  </div>
+</div>
+
 <div class="sl">Training — doctors</div>
 <div class="g4">
   <div class="card">
@@ -3229,6 +3256,7 @@ function buildInfoTable(){
     {n:'30',ind:'FLW orientation attendances',tab:'T3',type:'Absolute #',num:'Sum of # of Service Providers column',den:'—',sheet:'Orientation_T1D signs',cols:'# of Service Providers'},
     {n:'31',ind:'Pilot districts with ≥1 FLW session',tab:'T3',type:'% + #',num:'Distinct pilot districts with ≥1 session held',den:'Total pilot districts',sheet:'Orientation_T1D signs',cols:'District, Pilot District? (Yes/No)'},
     {n:'32',ind:'FLW attendances by cadre',tab:'T3',type:'%',num:'Count by cadre type (ANM/ASHA/BCM/BPM/CHO…)',den:'Total health workers oriented',sheet:'Orientation_T1D signs',cols:'Type of Service Provider'},
+    {n:'33',ind:'Master trainers oriented on the capacity-building modules',tab:'T3',type:'Absolute #',num:'Sum of master trainers oriented at National ToTs, by cadre and by state (State filter only)',den:'—',sheet:'National_ToT',cols:'ToT batch, State, Cadre, # of master trainers oriented'},
   ];
   const tbody=document.getElementById('info-tbody');
   const tabCol={T1:'b-t1',T2:'b-t2',T3:'b-t3'};
@@ -3861,6 +3889,66 @@ function applyFilters(anchorId){
   return renderActiveTab();
 }
 
+// ═══════════ NATIONAL ToT (master trainers) ═══════════
+// Source: Claude Sheet1 › National_ToT, typed in by hand (counts only, no names).
+// Header row (any of the first 10 rows) must contain "State" and a column whose
+// name contains "master trainers"; "batch" and "cadre" columns are optional.
+// Blank or invalid counts are unreported, not zero. Only the State filter applies.
+const TOT_STATE={RJ:'RJ',RAJASTHAN:'RJ',MP:'MP','MADHYA PRADESH':'MP',UK:'UK',UTTARAKHAND:'UK',
+  CG:'CG',CHHATTISGARH:'CG',CHHATISGARH:'CG',GA:'GA',GOA:'GA',HR:'HR',HARYANA:'HR'};
+function parseNationalToT(grid){
+  if(!Array.isArray(grid)||!grid.length) return null;
+  for(let r=0;r<Math.min(grid.length,10);r++){
+    const h=(grid[r]||[]).map(v=>normv(v));
+    const ci=h.findIndex(x=>x.includes('master trainers')), si=h.indexOf('state');
+    if(ci<0||si<0) continue;
+    const bi=h.findIndex(x=>x.includes('batch')), ki=h.findIndex(x=>x.includes('cadre'));
+    const rows=[];
+    for(const row of grid.slice(r+1)){
+      const n=num(row[ci]);
+      if(n==null||!Number.isInteger(n)||n<0) continue;
+      const raw=String(row[si]==null?'':row[si]).trim(), code=TOT_STATE[raw.toUpperCase()];
+      rows.push({
+        state: code||raw.toUpperCase(),
+        stateLabel: code?sln(code):(raw||'Not specified'),
+        batch: bi<0?'':String(row[bi]==null?'':row[bi]).trim(),
+        cadre: (ki<0?'':String(row[ki]==null?'':row[ki]).trim())||'Not specified',
+        n
+      });
+    }
+    return rows;
+  }
+  return null; // no matching header: the tab is missing (gviz can return another tab instead)
+}
+function renderNationalToT(){
+  const all=RAW?RAW.tot:null, f=getF();
+  const put=(id,html)=>{const e=document.getElementById(id);if(e)e.innerHTML=html;};
+  if(!all){
+    sv('tot-total','—'); sv('tot-batches','—');
+    sv('tot-total-n','Data pending — add the National_ToT tab to Claude Sheet1');
+    put('tot-cadres','<div class="data-pending">Data pending</div>');
+    put('tot-states','<div class="data-pending">Data pending</div>');
+    return;
+  }
+  const rows=f.state==='all'?all:all.filter(r=>r.state===f.state);
+  const total=rows.reduce((a,r)=>a+r.n,0);
+  sv('tot-total',fmt(total));
+  sv('tot-total-n',!all.length?'No ToT data entered yet':(f.state==='all'?'across all states':'from '+sln(f.state)));
+  sv('tot-batches',new Set(rows.map(r=>normv(r.batch)).filter(Boolean)).size);
+  const bars=key=>{
+    const g=new Map();
+    rows.forEach(r=>g.set(r[key],(g.get(r[key])||0)+r.n));
+    const list=[...g.entries()].filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1]||String(a[0]).localeCompare(String(b[0])));
+    if(!list.length) return '<div class="data-pending">'+(all.length?'No master trainers in this view':'No ToT data entered yet')+'</div>';
+    const max=Math.max(...list.map(([,n])=>n));
+    return list.map(([name,n])=>'<div class="pr"><div class="pl" style="width:150px">'+dnEscape(name)+'</div>'
+      +'<div class="pb"><div class="pf" style="width:'+Math.max(2,Math.round(n/max*100))+'%;background:var(--b1)"></div></div>'
+      +'<div style="font-size:11px;font-weight:700;min-width:30px;text-align:right">'+fmt(n)+'</div></div>').join('');
+  };
+  put('tot-cadres',bars('cadre'));
+  put('tot-states',bars('stateLabel'));
+}
+
 function renderActiveTab(){
   if(!RAW)return;
   const tab=activeDashboardTab, version=dashboardRenderVersion;
@@ -3877,7 +3965,7 @@ function renderActiveTab(){
        ['buildHbaAvg',buildHbaAvg],['buildHbaAll',buildHbaAll],
        ['buildHbaDist',buildHbaDist],['buildHbaLatest',buildHbaLatest],
        ['renderGrowth',renderGrowth]],
-    2:[['buildStaticCharts',buildStaticCharts]],
+    2:[['buildStaticCharts',buildStaticCharts],['renderNationalToT',renderNationalToT]],
     3:[['renderStockKPIs',renderStockKPIs],['renderStockTrend',renderStockTrend],
        ['renderStockHeatmap',renderStockHeatmap]],
     4:[['renderDonorKPIs',renderDonorKPIs],['renderLogframe',renderLogframe],
@@ -6651,7 +6739,7 @@ async function boot({forceFresh=false}={}){
   try{
     const C=window.DASHBOARD_CONFIG;
     let loaded=0, oldestFetch=Infinity, cachedSheets=0;
-    const sheetTotal=13;
+    const sheetTotal=14;
     const reportLoad=()=>{
       if(dashboardLoading&&loadVersion===dashboardLoadVersion){
         const el=document.getElementById('ov-msg');
@@ -6672,7 +6760,7 @@ async function boot({forceFresh=false}={}){
         return null;
       }
     };
-    const [enr,csFac,ltGrid,cap,orient,fupGrid,opsGrid,offsGrid,smbgGrid,hhGrid,hbaGrid,tgtGrid,growthChildGrid]=await Promise.all([
+    const [enr,csFac,ltGrid,cap,orient,fupGrid,opsGrid,offsGrid,smbgGrid,hhGrid,hbaGrid,tgtGrid,growthChildGrid,totGrid]=await Promise.all([
       load(C.wb1,'Enrolled List'),
       load(C.wb1,'CompleteSupport_Facilities'),
       load(C.wb1,'Light_touch_facilities'),
@@ -6685,7 +6773,8 @@ async function boot({forceFresh=false}={}){
       load(C.wb1,'SMBG_Hyper/Hypo'),
       load(C.wb1,'Hba1c_Baseline/Latest'),
       load(C.wb1,'Targets'),
-      load(C.wb1,'Growth_child',{soft:true})
+      load(C.wb1,'Growth_child',{soft:true}),
+      load(C.wb1,'National_ToT',{soft:true})
     ]);
     // Always replace previous targets, including when a refresh returns missing values.
     TARGETS=parseTargets(tgtGrid);
@@ -6713,6 +6802,7 @@ async function boot({forceFresh=false}={}){
       smbgGrid: smbgGrid, hhGrid: hhGrid,         // kept as grids
       hba:     toObjects(hbaGrid, ['Claude_ID','State','Latest hba1c time bucket']),
       growthChild: growthObjects(growthChildGrid),
+      tot:     parseNationalToT(totGrid),           // null when the National_ToT tab is missing
       stock:   null // Fetch only when the Stock Levels tab (or PDF export) needs it.
     };
     if(RAW.enrolled.length<50) throw new Error(enrRows.length<50
